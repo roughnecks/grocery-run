@@ -105,4 +105,11 @@
     <string name="widget_today_title">Menu di oggi</string>
     <string name="widget_no_recipes">Nessun piatto programmato per oggi.</string>
     <string name="widget_description">Mostra i piatti del giorno dal menu settimanale.</string>
+    <string name="sync_calendar_action">Sincronizza Calendario</string>
+    <string name="calendar_sync_success">Menu sincronizzato nel calendario con successo!</string>
+    <string name="calendar_sync_error">Errore durante la sincronizzazione del calendario.</string>
+    <string name="select_calendar_title">Seleziona Calendario</string>
+    <string name="select_calendar_desc">Scegli il calendario in cui sincronizzare il menu settimanale:</string>
+    <string name="no_calendars_found">Nessun calendario trovato sul dispositivo.</string>
+    <string name="create_local_calendar_action">Crea calendario locale sul dispositivo</string>
 </resources>

@@ -16,6 +16,7 @@ class UserPreferencesRepository(context: Context) {
         private const val KEY_SELECTED_WEEK = "selected_week"
         private const val KEY_CURRENCY_SYMBOL = "currency_symbol"
         private const val KEY_AUTO_ADD_RECIPE_INGREDIENTS = "auto_add_recipe_ingredients"
+        private const val KEY_SELECTED_CALENDAR_ID = "selected_calendar_id"
 
         fun getDefaultCurrencyForLanguage(): String {
             val appLanguage = LanguageHelper.getCurrentLanguageCode()
@@ -59,4 +60,8 @@ class UserPreferencesRepository(context: Context) {
         sharedPreferences.edit { putBoolean(KEY_AUTO_ADD_RECIPE_INGREDIENTS, enabled) }
         _autoAddRecipeIngredients.value = enabled
     }
+
+    var selectedCalendarId: Long
+        get() = sharedPreferences.getLong(KEY_SELECTED_CALENDAR_ID, -1L)
+        set(value) = sharedPreferences.edit { putLong(KEY_SELECTED_CALENDAR_ID, value) }
 }

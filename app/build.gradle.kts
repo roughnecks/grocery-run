@@ -98,6 +98,9 @@ dependencies {
     // KSP generates code during the build
     ksp(libs.androidx.room.compiler)
 
+    // WorkManager for background calendar sync
+    implementation(libs.androidx.work.runtime.ktx)
+
     // Testing
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)

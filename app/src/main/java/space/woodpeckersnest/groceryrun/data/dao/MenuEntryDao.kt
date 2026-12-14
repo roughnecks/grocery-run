@@ -7,10 +7,13 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface MenuEntryDao {
     // Entries in a given date range (inclusive), used to build the weekly view.
-    @Query("SELECT * FROM menu_entries WHERE date >= :startDate AND date <= :endDate")
+    @Query("SELECT * FROM menu_entries WHERE date >= :startDate AND date <= :endDate ORDER BY id ASC")
     fun getEntriesInRange(startDate: String, endDate: String): Flow<List<MenuEntry>>
 
-    @Query("SELECT * FROM menu_entries WHERE date = :date")
+    @Query("SELECT * FROM menu_entries WHERE date >= :startDate AND date <= :endDate ORDER BY id ASC")
+    suspend fun getEntriesInRangeSync(startDate: String, endDate: String): List<MenuEntry>
+
+    @Query("SELECT * FROM menu_entries WHERE date = :date ORDER BY id ASC")
     suspend fun getEntriesForDate(date: String): List<MenuEntry>
 
     @Insert

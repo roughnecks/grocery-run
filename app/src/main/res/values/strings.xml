@@ -104,4 +104,11 @@
     <string name="widget_today_title">Today\'s Menu</string>
     <string name="widget_no_recipes">No recipes planned for today.</string>
     <string name="widget_description">Displays today\'s planned recipes from your weekly menu.</string>
+    <string name="sync_calendar_action">Sync Calendar</string>
+    <string name="calendar_sync_success">Menu synced to calendar successfully!</string>
+    <string name="calendar_sync_error">Error syncing menu to calendar.</string>
+    <string name="select_calendar_title">Select Calendar</string>
+    <string name="select_calendar_desc">Choose the calendar where to sync your weekly menu:</string>
+    <string name="no_calendars_found">No writable calendars found on device.</string>
+    <string name="create_local_calendar_action">Create local calendar on device</string>
 </resources>

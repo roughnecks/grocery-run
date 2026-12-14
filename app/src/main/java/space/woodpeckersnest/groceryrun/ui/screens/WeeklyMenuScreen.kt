@@ -1,5 +1,8 @@
 package space.woodpeckersnest.groceryrun.ui.screens
 
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
@@ -8,12 +11,14 @@ import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.Event
 import androidx.compose.material.icons.filled.Today
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -22,8 +27,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import space.woodpeckersnest.groceryrun.R
+import space.woodpeckersnest.groceryrun.data.CalendarInfo
+import space.woodpeckersnest.groceryrun.data.CalendarSyncManager
+import space.woodpeckersnest.groceryrun.data.repository.UserPreferencesRepository
 import space.woodpeckersnest.groceryrun.ui.components.AddRecipeIngredientsToCartDialog
 import space.woodpeckersnest.groceryrun.ui.components.AddRecipeToDayDialog
+import space.woodpeckersnest.groceryrun.ui.components.CalendarSelectionDialog
 import space.woodpeckersnest.groceryrun.ui.viewmodel.LocalViewModelFactory
 import space.woodpeckersnest.groceryrun.ui.viewmodel.MenuDayEntry
 import space.woodpeckersnest.groceryrun.ui.viewmodel.RecipeViewModel
@@ -49,6 +58,52 @@ fun WeeklyMenuScreen(
     val locale = LocalConfiguration.current.locales[0]
     val monthFormatter = remember(locale) { DateTimeFormatter.ofPattern("MMM", locale) }
 
+    val context = LocalContext.current
+    val userPrefs = remember(context) { UserPreferencesRepository(context) }
+    val calendarSyncSuccessMsg = stringResource(R.string.calendar_sync_success)
+    val calendarSyncErrorMsg = stringResource(R.string.calendar_sync_error)
+
+    var showCalendarSelectionDialog by remember { mutableStateOf(false) }
+    var availableCalendars by remember { mutableStateOf<List<CalendarInfo>>(emptyList()) }
+
+    fun triggerSync(calendarId: Long) {
+        val success = CalendarSyncManager.syncWeekMenuToCalendar(context, calendarId, currentMonday, entriesByDate)
+        if (success) {
+            Toast.makeText(context, calendarSyncSuccessMsg, Toast.LENGTH_SHORT).show()
+        } else {
+            Toast.makeText(context, calendarSyncErrorMsg, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    val calendarPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { permissions ->
+        val granted = permissions[android.Manifest.permission.WRITE_CALENDAR] == true &&
+                permissions[android.Manifest.permission.READ_CALENDAR] == true
+        if (granted) {
+            val cals = CalendarSyncManager.getAvailableCalendars(context)
+            availableCalendars = cals
+            showCalendarSelectionDialog = true
+        } else {
+            Toast.makeText(context, calendarSyncErrorMsg, Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    fun onCalendarIconClick() {
+        val cals = CalendarSyncManager.getAvailableCalendars(context)
+        if (cals.isNotEmpty()) {
+            availableCalendars = cals
+            showCalendarSelectionDialog = true
+        } else {
+            calendarPermissionLauncher.launch(
+                arrayOf(
+                    android.Manifest.permission.READ_CALENDAR,
+                    android.Manifest.permission.WRITE_CALENDAR
+                )
+            )
+        }
+    }
+
     var dayPickerFor by remember { mutableStateOf<String?>(null) } // date string or null
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -67,6 +122,9 @@ fun WeeklyMenuScreen(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.weight(1f)
             )
+            IconButton(onClick = { onCalendarIconClick() }) {
+                Icon(Icons.Default.Event, contentDescription = stringResource(R.string.sync_calendar_action))
+            }
             IconButton(onClick = { menuViewModel.goToNextWeek() }) {
                 Icon(Icons.AutoMirrored.Filled.ArrowForward, contentDescription = "Next Week")
             }
@@ -111,6 +169,29 @@ fun WeeklyMenuScreen(
                 }
             }
         }
+    }
+
+    if (showCalendarSelectionDialog) {
+        CalendarSelectionDialog(
+            calendars = availableCalendars,
+            currentSelectedId = userPrefs.selectedCalendarId,
+            onDismiss = { showCalendarSelectionDialog = false },
+            onSelectCalendar = { selectedId ->
+                userPrefs.selectedCalendarId = selectedId
+                showCalendarSelectionDialog = false
+                triggerSync(selectedId)
+            },
+            onCreateLocalCalendar = {
+                val newLocalId = CalendarSyncManager.createLocalGroceryRunCalendar(context)
+                if (newLocalId != null) {
+                    userPrefs.selectedCalendarId = newLocalId
+                    showCalendarSelectionDialog = false
+                    triggerSync(newLocalId)
+                } else {
+                    Toast.makeText(context, calendarSyncErrorMsg, Toast.LENGTH_SHORT).show()
+                }
+            }
+        )
     }
 
     dayPickerFor?.let { dateStr ->
