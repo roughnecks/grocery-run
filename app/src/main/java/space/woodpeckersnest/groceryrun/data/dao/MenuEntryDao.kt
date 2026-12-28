@@ -13,6 +13,14 @@ interface MenuEntryDao {
     @Query("SELECT * FROM menu_entries WHERE date >= :startDate AND date <= :endDate ORDER BY id ASC")
     suspend fun getEntriesInRangeSync(startDate: String, endDate: String): List<MenuEntry>
 
+    // Whole menu, used by the calendar sync.
+    @Query("SELECT * FROM menu_entries ORDER BY id ASC")
+    suspend fun getAllEntries(): List<MenuEntry>
+
+    // Emits on every menu change, to trigger the calendar sync.
+    @Query("SELECT * FROM menu_entries ORDER BY id ASC")
+    fun observeAllEntries(): Flow<List<MenuEntry>>
+
     @Query("SELECT * FROM menu_entries WHERE date = :date ORDER BY id ASC")
     suspend fun getEntriesForDate(date: String): List<MenuEntry>
 

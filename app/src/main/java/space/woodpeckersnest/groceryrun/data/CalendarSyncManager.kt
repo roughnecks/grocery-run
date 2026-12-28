@@ -1,12 +1,12 @@
 package space.woodpeckersnest.groceryrun.data
 
+import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.graphics.Color
 import android.provider.CalendarContract
-import space.woodpeckersnest.groceryrun.ui.viewmodel.MenuDayEntry
 import java.time.LocalDate
-import java.time.ZoneId
+import java.time.ZoneOffset
 
 data class CalendarInfo(
     val id: Long,
@@ -17,6 +17,20 @@ data class CalendarInfo(
 
 object CalendarSyncManager {
 
+    private const val LOCAL_ACCOUNT_NAME = "Grocery Run App"
+
+    // Marker stored in the description of every event created by the app.
+    // Events without it belong to the user and must never be modified or deleted.
+    private const val EVENT_MARKER = "Grocery Run - Menu"
+
+    // Number of calendar days kept, ending on the latest day with a menu.
+    private const val RETENTION_DAYS = 7L
+
+    private const val TITLE_SEPARATOR = " · "
+
+    private class ExistingEvent(val id: Long, val start: Long, val title: String)
+
+    // Only calendars the app can write to are listed.
     fun getAvailableCalendars(context: Context): List<CalendarInfo> {
         val list = mutableListOf<CalendarInfo>()
         val projection = arrayOf(
@@ -26,9 +40,11 @@ object CalendarSyncManager {
             CalendarContract.Calendars.ACCOUNT_TYPE
         )
         val uri = CalendarContract.Calendars.CONTENT_URI
+        val selection = "${CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL} >= ?"
+        val selectionArgs = arrayOf(CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR.toString())
 
         try {
-            context.contentResolver.query(uri, projection, null, null, null)?.use { cursor ->
+            context.contentResolver.query(uri, projection, selection, selectionArgs, null)?.use { cursor ->
                 val idCol = cursor.getColumnIndex(CalendarContract.Calendars._ID)
                 val displayNameCol = cursor.getColumnIndex(CalendarContract.Calendars.CALENDAR_DISPLAY_NAME)
                 val accountNameCol = cursor.getColumnIndex(CalendarContract.Calendars.ACCOUNT_NAME)
@@ -51,17 +67,20 @@ object CalendarSyncManager {
         return list
     }
 
-    // Creates a new local calendar on the phone for users who don't use remote sync
+    // Returns the app's local calendar, creating it if it does not exist yet.
+    // Meant for users who don't use remote sync.
     fun createLocalGroceryRunCalendar(context: Context): Long? {
+        findLocalGroceryRunCalendar(context)?.let { return it }
+
         val createUri = CalendarContract.Calendars.CONTENT_URI
             .buildUpon()
             .appendQueryParameter(CalendarContract.CALLER_IS_SYNCADAPTER, "true")
-            .appendQueryParameter(CalendarContract.Calendars.ACCOUNT_NAME, "Grocery Run App")
+            .appendQueryParameter(CalendarContract.Calendars.ACCOUNT_NAME, LOCAL_ACCOUNT_NAME)
             .appendQueryParameter(CalendarContract.Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL)
             .build()
 
         val values = ContentValues().apply {
-            put(CalendarContract.Calendars.ACCOUNT_NAME, "Grocery Run App")
+            put(CalendarContract.Calendars.ACCOUNT_NAME, LOCAL_ACCOUNT_NAME)
             put(CalendarContract.Calendars.ACCOUNT_TYPE, CalendarContract.ACCOUNT_TYPE_LOCAL)
             put(CalendarContract.Calendars.NAME, "Grocery Run Menu")
             put(CalendarContract.Calendars.CALENDAR_DISPLAY_NAME, "Grocery Run (Locale)")
@@ -81,52 +100,124 @@ object CalendarSyncManager {
         return null
     }
 
-    fun syncWeekMenuToCalendar(
+    private fun findLocalGroceryRunCalendar(context: Context): Long? {
+        val selection = "${CalendarContract.Calendars.ACCOUNT_NAME} = ? AND ${CalendarContract.Calendars.ACCOUNT_TYPE} = ?"
+        val selectionArgs = arrayOf(LOCAL_ACCOUNT_NAME, CalendarContract.ACCOUNT_TYPE_LOCAL)
+        try {
+            context.contentResolver.query(
+                CalendarContract.Calendars.CONTENT_URI,
+                arrayOf(CalendarContract.Calendars._ID),
+                selection,
+                selectionArgs,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) return cursor.getLong(0)
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+        return null
+    }
+
+    // Makes the app's events in the calendar mirror the menu: one all-day event
+    // per day, recipes listed in the order they were added, limited to the
+    // RETENTION_DAYS ending on the latest day with a menu.
+    // menu: date -> recipe names, already in the wanted order.
+    fun syncMenuToCalendar(
         context: Context,
         calendarId: Long,
-        monday: LocalDate,
-        menuEntries: Map<String, List<MenuDayEntry>>
+        menu: Map<LocalDate, List<String>>
     ): Boolean {
         try {
             if (calendarId == -1L) return false
 
             val contentResolver = context.contentResolver
-            val utcZone = ZoneId.of("UTC")
+            val latest = menu.keys.maxOrNull()
 
-            val startDateUtcMs = monday.atStartOfDay(utcZone).toInstant().toEpochMilli()
-            val endDateUtcMs = monday.plusDays(7).atStartOfDay(utcZone).toInstant().toEpochMilli()
+            // Wanted events, keyed by start time (UTC midnight, as required for all-day events)
+            val wanted = menu
+                .filterKeys { latest != null && it > latest.minusDays(RETENTION_DAYS) }
+                .map { (date, names) -> date.toUtcMillis() to names.joinToString(TITLE_SEPARATOR) }
+                .toMap()
+                .toMutableMap()
 
-            // Delete existing grocery run entries for this week range to avoid duplicates
-            val deleteUri = CalendarContract.Events.CONTENT_URI
-            val selection = "${CalendarContract.Events.CALENDAR_ID} = ? AND ${CalendarContract.Events.DTSTART} >= ? AND ${CalendarContract.Events.DTSTART} < ?"
-            val selectionArgs = arrayOf(calendarId.toString(), startDateUtcMs.toString(), endDateUtcMs.toString())
-            contentResolver.delete(deleteUri, selection, selectionArgs)
-
-            // Insert current week entries ordered by creation ID
-            menuEntries.forEach { (dateStr, entries) ->
-                val date = LocalDate.parse(dateStr)
-                val dayStartUtcMs = date.atStartOfDay(utcZone).toInstant().toEpochMilli()
-                val dayEndUtcMs = date.plusDays(1).atStartOfDay(utcZone).toInstant().toEpochMilli()
-
-                val sortedEntries = entries.sortedBy { it.entry.id }
-
-                sortedEntries.forEach { entry ->
-                    val values = ContentValues().apply {
-                        put(CalendarContract.Events.CALENDAR_ID, calendarId)
-                        put(CalendarContract.Events.TITLE, entry.recipeName)
-                        put(CalendarContract.Events.DESCRIPTION, "Grocery Run - Menu")
-                        put(CalendarContract.Events.DTSTART, dayStartUtcMs)
-                        put(CalendarContract.Events.DTEND, dayEndUtcMs)
-                        put(CalendarContract.Events.ALL_DAY, 1)
-                        put(CalendarContract.Events.EVENT_TIMEZONE, "UTC")
+            // Update or delete what is already there, leaving unchanged events alone
+            findAppEvents(context, calendarId).forEach { event ->
+                val eventUri = ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, event.id)
+                val title = wanted.remove(event.start)
+                if (title == null) {
+                    // Outside the window, emptied day, or duplicate of an already matched day
+                    contentResolver.delete(eventUri, null, null)
+                } else {
+                    if (title != event.title) {
+                        val values = ContentValues().apply { put(CalendarContract.Events.TITLE, title) }
+                        contentResolver.update(eventUri, values, null, null)
                     }
-                    contentResolver.insert(CalendarContract.Events.CONTENT_URI, values)
+                    removeReminders(context, event.id)
                 }
             }
-            return true
+
+            // Insert the days that have no event yet
+            var success = true
+            wanted.forEach { (start, title) ->
+                val values = ContentValues().apply {
+                    put(CalendarContract.Events.CALENDAR_ID, calendarId)
+                    put(CalendarContract.Events.TITLE, title)
+                    put(CalendarContract.Events.DESCRIPTION, EVENT_MARKER)
+                    put(CalendarContract.Events.DTSTART, start)
+                    put(CalendarContract.Events.DTEND, start + 24L * 60 * 60 * 1000)
+                    put(CalendarContract.Events.ALL_DAY, 1)
+                    put(CalendarContract.Events.EVENT_TIMEZONE, "UTC")
+                    put(CalendarContract.Events.HAS_ALARM, 0)
+                }
+                val uri = contentResolver.insert(CalendarContract.Events.CONTENT_URI, values)
+                if (uri == null) {
+                    success = false
+                } else {
+                    removeReminders(context, ContentUris.parseId(uri))
+                }
+            }
+            return success
         } catch (e: Exception) {
             e.printStackTrace()
             return false
         }
     }
+
+    // Deletes every event created by the app, e.g. when the user switches calendar.
+    fun removeMenuEvents(context: Context, calendarId: Long) {
+        syncMenuToCalendar(context, calendarId, emptyMap())
+    }
+
+    private fun findAppEvents(context: Context, calendarId: Long): List<ExistingEvent> {
+        val projection = arrayOf(
+            CalendarContract.Events._ID,
+            CalendarContract.Events.DTSTART,
+            CalendarContract.Events.TITLE
+        )
+        val selection = "${CalendarContract.Events.CALENDAR_ID} = ? AND " +
+                "${CalendarContract.Events.DESCRIPTION} = ? AND ${CalendarContract.Events.DELETED} = 0"
+        val selectionArgs = arrayOf(calendarId.toString(), EVENT_MARKER)
+
+        val events = mutableListOf<ExistingEvent>()
+        context.contentResolver.query(
+            CalendarContract.Events.CONTENT_URI, projection, selection, selectionArgs, null
+        )?.use { cursor ->
+            while (cursor.moveToNext()) {
+                events.add(ExistingEvent(cursor.getLong(0), cursor.getLong(1), cursor.getString(2) ?: ""))
+            }
+        }
+        return events
+    }
+
+    // Some calendars attach default reminders to new events: strip them.
+    private fun removeReminders(context: Context, eventId: Long) {
+        context.contentResolver.delete(
+            CalendarContract.Reminders.CONTENT_URI,
+            "${CalendarContract.Reminders.EVENT_ID} = ?",
+            arrayOf(eventId.toString())
+        )
+    }
+
+    private fun LocalDate.toUtcMillis(): Long = atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
 }

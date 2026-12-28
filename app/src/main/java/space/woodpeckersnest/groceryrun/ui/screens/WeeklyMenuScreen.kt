@@ -37,6 +37,10 @@ import space.woodpeckersnest.groceryrun.ui.viewmodel.LocalViewModelFactory
 import space.woodpeckersnest.groceryrun.ui.viewmodel.MenuDayEntry
 import space.woodpeckersnest.groceryrun.ui.viewmodel.RecipeViewModel
 import space.woodpeckersnest.groceryrun.ui.viewmodel.WeeklyMenuViewModel
+import space.woodpeckersnest.groceryrun.worker.CalendarSyncWorker
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.format.DateTimeFormatter
 
 // "Weekly Menu" tab: perpetual weekly calendar view.
@@ -66,12 +70,20 @@ fun WeeklyMenuScreen(
     var showCalendarSelectionDialog by remember { mutableStateOf(false) }
     var availableCalendars by remember { mutableStateOf<List<CalendarInfo>>(emptyList()) }
 
-    fun triggerSync(calendarId: Long) {
-        val success = CalendarSyncManager.syncWeekMenuToCalendar(context, calendarId, currentMonday, entriesByDate)
-        if (success) {
-            Toast.makeText(context, calendarSyncSuccessMsg, Toast.LENGTH_SHORT).show()
-        } else {
-            Toast.makeText(context, calendarSyncErrorMsg, Toast.LENGTH_SHORT).show()
+    val coroutineScope = rememberCoroutineScope()
+
+    // Saves the chosen calendar and syncs the menu to it right away,
+    // removing the app's events from the previously selected one.
+    fun selectCalendarAndSync(calendarId: Long) {
+        val previousId = userPrefs.selectedCalendarId
+        userPrefs.selectedCalendarId = calendarId
+        coroutineScope.launch {
+            if (previousId != -1L && previousId != calendarId) {
+                withContext(Dispatchers.IO) { CalendarSyncManager.removeMenuEvents(context, previousId) }
+            }
+            val success = CalendarSyncWorker.syncNow(context)
+            val message = if (success) calendarSyncSuccessMsg else calendarSyncErrorMsg
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -177,16 +189,14 @@ fun WeeklyMenuScreen(
             currentSelectedId = userPrefs.selectedCalendarId,
             onDismiss = { showCalendarSelectionDialog = false },
             onSelectCalendar = { selectedId ->
-                userPrefs.selectedCalendarId = selectedId
                 showCalendarSelectionDialog = false
-                triggerSync(selectedId)
+                selectCalendarAndSync(selectedId)
             },
             onCreateLocalCalendar = {
                 val newLocalId = CalendarSyncManager.createLocalGroceryRunCalendar(context)
                 if (newLocalId != null) {
-                    userPrefs.selectedCalendarId = newLocalId
                     showCalendarSelectionDialog = false
-                    triggerSync(newLocalId)
+                    selectCalendarAndSync(newLocalId)
                 } else {
                     Toast.makeText(context, calendarSyncErrorMsg, Toast.LENGTH_SHORT).show()
                 }
