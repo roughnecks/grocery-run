@@ -67,4 +67,8 @@ class FoodRepository(private val foodDao: FoodDao) {
     suspend fun updatePrice(foodId: Long, price: Double) {
         foodDao.updatePrice(foodId, price)
     }
+
+    suspend fun setFavorite(foodId: Long, isFavorite: Boolean) {
+        foodDao.setFavorite(foodId, isFavorite)
+    }
 }

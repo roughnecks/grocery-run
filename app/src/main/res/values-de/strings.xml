@@ -112,4 +112,6 @@
     <string name="select_calendar_desc">Wähle den Kalender für dein Wochenmenü aus:</string>
     <string name="no_calendars_found">Keine Kalender auf dem Gerät gefunden.</string>
     <string name="create_local_calendar_action">Lokalen Kalender auf dem Gerät erstellen</string>
+    <string name="filter_favorites_action">Favoriten</string>
+    <string name="favorites_empty">Noch keine Favoriten gespeichert.</string>
 </resources>

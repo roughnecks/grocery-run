@@ -111,4 +111,6 @@
     <string name="select_calendar_desc">Choose the calendar where to sync your weekly menu:</string>
     <string name="no_calendars_found">No writable calendars found on device.</string>
     <string name="create_local_calendar_action">Create local calendar on device</string>
+    <string name="filter_favorites_action">Favorites</string>
+    <string name="favorites_empty">No favorite items saved yet.</string>
 </resources>

@@ -39,4 +39,7 @@ interface FoodDao {
 
     @Query("UPDATE foods SET price = :price WHERE id = :foodId")
     suspend fun updatePrice(foodId: Long, price: Double)
+
+    @Query("UPDATE foods SET isFavorite = :isFavorite WHERE id = :foodId")
+    suspend fun setFavorite(foodId: Long, isFavorite: Boolean)
 }

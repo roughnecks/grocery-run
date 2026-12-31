@@ -71,6 +71,17 @@ class FoodViewModel(
         viewModelScope.launch { repository.decrementQuantity(food) }
     }
 
+    private val _showOnlyFavorites = MutableStateFlow(false)
+    val showOnlyFavorites: StateFlow<Boolean> = _showOnlyFavorites.asStateFlow()
+
+    fun toggleShowOnlyFavorites() {
+        _showOnlyFavorites.value = !_showOnlyFavorites.value
+    }
+
+    fun toggleFavorite(food: Food) {
+        viewModelScope.launch { repository.setFavorite(food.id, !food.isFavorite) }
+    }
+
     fun updateQuantity(food: Food, quantity: Int) {
         viewModelScope.launch { repository.updateQuantity(food.id, quantity) }
     }

@@ -29,5 +29,6 @@ data class Food(
     val shelfId: Long? = null,
     val inShoppingList: Boolean = false,
     val price: Double = 0.0,
-    val quantity: Int = 1
+    val quantity: Int = 1,
+    val isFavorite: Boolean = false
 )

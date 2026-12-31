@@ -11,10 +11,13 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Sell
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -42,6 +45,7 @@ fun AllItemsScreen(
     val shelves by shelfViewModel.allShelves.collectAsStateWithLifecycle()
     val displayMode by foodViewModel.displayMode.collectAsStateWithLifecycle()
     val currencySymbol by foodViewModel.currencySymbol.collectAsStateWithLifecycle()
+    val showOnlyFavorites by foodViewModel.showOnlyFavorites.collectAsStateWithLifecycle()
 
     val listState = rememberLazyListState()
 
@@ -53,11 +57,16 @@ fun AllItemsScreen(
     var showAddDialog by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
 
-    val filteredFoods = remember(foods, searchQuery) {
-        if (searchQuery.isBlank()) {
+    val filteredFoods = remember(foods, searchQuery, showOnlyFavorites) {
+        val list = if (searchQuery.isBlank()) {
             foods
         } else {
             foods.filter { it.name.contains(searchQuery, ignoreCase = true) }
+        }
+        if (showOnlyFavorites) {
+            list.filter { it.isFavorite }
+        } else {
+            list
         }
     }
 
@@ -76,6 +85,9 @@ fun AllItemsScreen(
     // Optimization: remember event handlers to avoid recreation during recomposition
     val onCheckedChange = remember(foodViewModel) {
         { food: Food, checked: Boolean -> foodViewModel.setInShoppingList(food, checked) }
+    }
+    val onToggleFavorite = remember(foodViewModel) {
+        { food: Food -> foodViewModel.toggleFavorite(food) }
     }
     val onDelete = remember(foodViewModel) {
         { food: Food -> foodViewModel.deleteFood(food) }
@@ -116,7 +128,8 @@ fun AllItemsScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = if (searchQuery.isEmpty()) stringResource(R.string.all_items_empty) 
+                        text = if (showOnlyFavorites) stringResource(R.string.favorites_empty)
+                               else if (searchQuery.isEmpty()) stringResource(R.string.all_items_empty)
                                else stringResource(R.string.search_empty),
                         textAlign = TextAlign.Center,
                         modifier = Modifier.padding(32.dp)
@@ -139,6 +152,7 @@ fun AllItemsScreen(
                                 currencySymbol = currencySymbol,
                                 onCheckedChange = { checked -> onCheckedChange(food, checked) },
                                 onPriceChange = { price -> foodViewModel.updatePrice(food, price) },
+                                onToggleFavorite = { onToggleFavorite(food) },
                                 onDelete = { onDelete(food) }
                             )
                         }
@@ -157,6 +171,7 @@ fun AllItemsScreen(
                                     currencySymbol = currencySymbol,
                                     onCheckedChange = { checked -> onCheckedChange(food, checked) },
                                     onPriceChange = { price -> foodViewModel.updatePrice(food, price) },
+                                    onToggleFavorite = { onToggleFavorite(food) },
                                     onDelete = { onDelete(food) }
                                 )
                             }
@@ -212,6 +227,7 @@ private fun FoodRow(
     currencySymbol: String,
     onCheckedChange: (Boolean) -> Unit,
     onPriceChange: (Double) -> Unit,
+    onToggleFavorite: () -> Unit,
     onDelete: () -> Unit
 ) {
     Row(
@@ -269,19 +285,16 @@ private fun FoodRow(
             )
         }
 
+        // Favorite star button
+        IconButton(onClick = onToggleFavorite) {
+            val starIcon = if (food.isFavorite) Icons.Default.Star else Icons.Default.StarBorder
+            val starTint = if (food.isFavorite) Color(0xFFC69214) else LocalContentColor.current
+            Icon(starIcon, contentDescription = stringResource(R.string.filter_favorites_action), tint = starTint)
+        }
+
         // Price tag icon to edit price
         IconButton(onClick = { showPriceEdit = true }) {
             Icon(Icons.Default.Sell, contentDescription = stringResource(R.string.edit_price_title))
-        }
-
-        // Quick add button if not in shopping list
-        if (!food.inShoppingList) {
-            IconButton(onClick = { onCheckedChange(true) }) {
-                Icon(
-                    Icons.Default.Add,
-                    contentDescription = stringResource(R.string.add_to_cart_action)
-                )
-            }
         }
 
         IconButton(onClick = onDelete) {

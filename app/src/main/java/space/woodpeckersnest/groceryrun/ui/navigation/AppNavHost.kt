@@ -18,6 +18,8 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.ShoppingCart
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Upload
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -163,6 +165,12 @@ fun AppNavHost() {
                 },
                 actions = {
                     if (isAllItems) {
+                        val showOnlyFavorites by foodViewModel.showOnlyFavorites.collectAsStateWithLifecycle()
+                        IconButton(onClick = { foodViewModel.toggleShowOnlyFavorites() }) {
+                            val icon = if (showOnlyFavorites) Icons.Default.Star else Icons.Default.StarBorder
+                            val tint = if (showOnlyFavorites) MaterialTheme.colorScheme.primary else LocalContentColor.current
+                            Icon(icon, contentDescription = stringResource(R.string.filter_favorites_action), tint = tint)
+                        }
                         IconButton(onClick = {
                             val newMode = if (displayMode == AllItemsDisplayMode.ALPHABETICAL)
                                 AllItemsDisplayMode.GROUPED_BY_SHELF else AllItemsDisplayMode.ALPHABETICAL

@@ -112,4 +112,6 @@
     <string name="select_calendar_desc">Elige el calendario donde sincronizar tu menú semanal:</string>
     <string name="no_calendars_found">No se encontraron calendarios en el dispositivo.</string>
     <string name="create_local_calendar_action">Crear calendario local en el dispositivo</string>
+    <string name="filter_favorites_action">Favoritos</string>
+    <string name="favorites_empty">Aún no hay productos favoritos guardados.</string>
 </resources>
